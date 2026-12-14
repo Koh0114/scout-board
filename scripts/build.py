@@ -45,7 +45,8 @@ SKIPPED = (json.load(open(STATUS, encoding="utf-8")).get("skipped") or []) if os
 SEASON_NOTE = None
 if SKIPPED:
     new = sorted({x["season"] for x in SKIPPED})
-    SEASON_NOTE = (f"새 시즌({', '.join(n.replace('/20', '/') for n in new)}) 지표 파일이 FotMob에 아직 없어 "
+    why = sorted({x["reason"].split(" (")[0] for x in SKIPPED})
+    SEASON_NOTE = (f"새 시즌({', '.join(n.replace('/20', '/') for n in new)}) 자료가 아직 없어({'; '.join(why)}) "
                    f"{season_label(SEASON)} 기준으로 만들었고, 최근 폼은 빠져 있습니다.")
     print(f"⚠ 시즌 초: {SEASON_NOTE}")
 if FORM == SEASON:
@@ -92,13 +93,10 @@ def team_block(lg, yr):
     pas, lng, crs = (by_team("accurate_pass_team"), by_team("accurate_long_balls_team"),
                      by_team("accurate_cross_team"))
 
-    # 최근 6경기 — 끝난 경기만, 시간순
+    # 최근 6경기 — football-data.co.uk의 끝난 경기, 시간순 (fetch_fotmob.py가 정렬해 둔다)
     results = {}
-    for m in sorted(blk.get("matches") or [], key=lambda m: m["utc"] or ""):
-        if not m["finished"] or m["cancelled"] or not m["score"]:
-            continue
-        hs, as_ = (int(x) for x in m["score"].split(" - "))
-        for tid, gf, ga in ((m["home"], hs, as_), (m["away"], as_, hs)):
+    for m in sorted(blk.get("matches") or [], key=lambda m: m["date"]):
+        for tid, gf, ga in ((m["home"], m["hg"], m["ag"]), (m["away"], m["ag"], m["hg"])):
             results.setdefault(tid, []).append("w" if gf > ga else "d" if gf == ga else "l")
 
     out = {}
@@ -106,7 +104,7 @@ def team_block(lg, yr):
         tid, n = t["id"], t["played"]
         if n == 0:
             continue
-        gf, ga = (int(x) for x in t["scoresStr"].split("-"))
+        gf, ga = t["gf"], t["ga"]
         X, XA = xg[tid], xga[tid]
         nx, nxa = X["MatchesPlayed"] or n, XA["MatchesPlayed"] or n
         defact = ((tkl[tid]["SubStatValue"] + intc[tid]["SubStatValue"])
@@ -301,7 +299,7 @@ def slim(p):
 
 KST = timezone(timedelta(hours=9))
 out = dict(
-    meta=dict(source="FotMob", season=season_label(SEASON),
+    meta=dict(source="선수·팀 지표 FotMob, 경기 결과·순위 football-data.co.uk", season=season_label(SEASON),
               form_season=season_label(FORM), leagues=LEAGUES, pool_min=POOL_MIN,
               generated=datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"),
               season_note=SEASON_NOTE,

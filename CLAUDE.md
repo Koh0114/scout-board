@@ -4,15 +4,18 @@
 두 리그 전체에서 찾아주는 스카우팅 대시보드. GitHub Pages로 배포하고,
 GitHub Actions가 매일 데이터를 다시 받아 커밋한다.
 
-데이터 소스는 **FotMob**이다. 2026-10까지는 Understat을 썼고, 2026-11-01부터 Understat이
-점검 페이지만 반환해 교체했다. 이전 경위와 FotMob 규약은 `FOTMOB_MIGRATION.md`에 있다.
+데이터 소스는 선수·팀 지표 **FotMob**(`data.fotmob.com` 지표 파일), 경기 결과·순위 **football-data.co.uk**(CSV)다.
+2026-10까지는 Understat을 썼고, 2026-11-01부터 Understat이 점검 페이지만 반환해 교체했다.
+이전 경위와 FotMob 규약은 `FOTMOB_MIGRATION.md`에 있다.
+**`www.fotmob.com/api`는 쓰지 않는다** — 2026-12-01쯤부터 서명 헤더를 요구하며 401(`x-mas-rejected: missing`)을 준다.
+서명을 흉내 내거나 우회하지 않는다 (`FOTMOB_MIGRATION.md` 8절).
 `scripts/fetch_understat.py`는 남겨 두지만 쓰지 않는다.
 
 ## 파이프라인
 
 ```
 scripts/fetch_fotmob.py      data.fotmob.com/stats/{리그}/season/{시즌}/{지표}.json (항상 gzip)
-                             + www.fotmob.com/api/data/leagues?id=&season= (순위표·경기)
+                             + football-data.co.uk/mmz4281/{2526}/{E0|SP1}.csv (경기 결과 → 순위표·최근 6경기)
                              2리그 × 최근 4시즌 → data/fotmob_raw.json   (gitignore, 약 14MB)
 scripts/model.py             결측 규칙·포지션 그룹·K추정·축소·역할점수 — build와 backtest가 공유한다
 scripts/build.py             raw → docs/data.json + docs/index.html
@@ -33,9 +36,19 @@ docs/                        Pages가 서빙하는 폴더 — 전부 자동 생�
   요청 사이 0.6초 이상 쉬고 하루 한 번 필요한 파일만 받는다. 막히면 막힌 것이다.
 - **구조가 바뀌면 조용히 넘어가지 않는다.** `fetch_fotmob.py`는 키가 없으면 어떤 키인지
   출력하고 실패한다. 응답이 JSON이 아니면 그 자리에서 실패한다.
-  예외는 하나 — **시즌 초**(현재 시즌 최다 경기 ≤ `EARLY_MAX_PLAYED`)에 현재 시즌 지표 파일이
-  403/404이거나 `seasonStatLinks`에 없으면 그 시즌을 모든 리그에서 빼고 직전 시즌 기준으로 빌드한다
-  (`data/fotmob_status.json`에 기록, 사이트 하단에 안내). 지난 시즌 파일이 없으면 여전히 실패.
+  예외는 하나 — **시즌 초**(현재 시즌 팀 지표 파일 `MatchesPlayed` 최댓값 ≤ `EARLY_MAX_PLAYED`;
+  지표 파일이 없으면 CSV 경기 수)에 현재 시즌 지표 파일이 403/404이거나, football-data CSV가 404이거나,
+  `SEASON_IDS`에 시즌 ID가 없으면 그 시즌을 모든 리그에서 빼고 직전 시즌 기준으로 빌드한다
+  (`data/fotmob_status.json`에 기록, 사이트 하단에 안내). 지난 시즌 자료가 없으면 여전히 실패.
+- **FotMob 시즌 ID는 `fetch_fotmob.SEASON_IDS` 표에 손으로 넣는다. 매년 새 시즌이 시작되면 사람이 추가한다**
+  (7월 1일부터 새 시즌으로 본다). 안 넣으면 시즌 초엔 직전 시즌으로 빌드되고, 시즌 초가 지나면 실패한다.
+- **순위표는 football-data CSV(Date·HomeTeam·AwayTeam·FTHG·FTAG)로 직접 계산한다.** 동률은 승점→득실차→득점
+  (라리가 공식 규정인 상대 전적은 보지 않는다). 팀 이름은 `FD_TEAMS`(football-data 이름 → FotMob TeamId)로
+  매핑하고, 없는 이름이 하나라도 있으면 그 이름을 출력하고 실패한다 — 승격팀은 여기 추가.
+  승점 삭감은 CSV에 없어 `POINT_DEDUCTIONS`에 둔다. 매 실행 FotMob 팀 지표의 득점·실점(SubStatValue)과
+  CSV 득실을 경기 수가 같은 팀끼리 대조하고, 끝난 시즌은 `KNOWN_TABLES`(1위·최하위·총점)와 대조한다.
+  football-data는 일주일에 두어 번 갱신돼 순위가 지표보다 하루이틀 늦을 수 있다.
+- **경기 수(기준 시즌 전환·시즌 초 판단)는 팀 지표 파일의 `MatchesPlayed`로 센다** (`model.played`). 순위표가 아니다.
 - **리그 강도 보정은 자동으로 켜지 않는다.** `build.py`가 매번 다시 추정해(부트스트랩 시드 고정) `meta.league_adj` 숫자만 갱신하고, 95% 구간이 0을 벗어나면 Actions `::warning`만 남긴다. 켤지는 사용자가 정한다.
 - **템플릿의 데이터 로딩 경로가 두 개다.** `<script id="payload">`에 JSON이 인라인돼
   있으면 그걸 쓰고, 비어 있으면 `fetch('data.json')`한다. 전자는 Claude Artifact 배포용,

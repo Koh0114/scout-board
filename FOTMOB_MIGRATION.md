@@ -39,8 +39,8 @@ https://data.fotmob.com/stats/{리그ID}/season/{시즌ID}/{지표명}.json
 | 2024/25 | 23685 | 23686 |
 | 2023/24 | 20720 | 21053 |
 
-새 시즌 ID는 `api/data/leagues?id=` 응답의 `stats.seasonStatLinks`에 있다(`Name`, `TournamentId`).
-API가 파이썬에서 안 열리면 이 표를 코드에 넣고 시즌이 바뀔 때 손으로 추가한다.
+~~새 시즌 ID는 `api/data/leagues?id=` 응답의 `stats.seasonStatLinks`에 있다.~~ 2026-12부터 그 API를 못 쓴다(8절).
+이 표는 `fetch_fotmob.SEASON_IDS`에 있고, 시즌이 바뀔 때 사람이 추가한다.
 
 ### 파일 구조 (확인됨)
 
@@ -192,7 +192,8 @@ Understat 기준 백테스트에서 "지난 시즌 (npxG+xA)/90 그대로"(r 0.8
 
 ### 순위·승점·최근 6경기
 
-지표 파일에 없다. `api/data/leagues?id=` 응답의 순위표와 경기 목록에서 가져온다.
+지표 파일에 없다. ~~`api/data/leagues?id=` 응답의 순위표와 경기 목록에서 가져온다.~~ 2026-12부터는
+football-data.co.uk CSV에서 계산한다(8절).
 이 API가 파이썬에서 막히면 `openfootball/football.json`(깃허브, 공개 도메인 경기 결과)에서
 승점과 최근 6경기를 계산한다. 그 경우 팀 이름 매핑표가 필요하다.
 
@@ -245,3 +246,26 @@ Understat 기준 백테스트에서 "지난 시즌 (npxG+xA)/90 그대로"(r 0.8
 - 하루 한 번, 필요한 파일만 받는다. 사이트 하단에 출처를 FotMob으로 표기한다.
 - xG 모델이 Understat과 다르다. 두 소스의 값을 한 표에 섞지 않는다.
   이전 백테스트 수치(r 0.81 등)는 Understat 기준이므로 새 결과와 직접 비교하지 않는다.
+
+---
+
+## 8. 리그 API 중단 (2026-12)
+
+2026-12-01쯤부터 `www.fotmob.com/api/data/leagues`가 **401**, 응답 헤더 `x-mas-rejected: missing`을 준다.
+API에 서명 헤더를 요구하기 시작한 것이다. **서명을 흉내 내거나 우회하지 않는다.** `www.fotmob.com/api` 호출은 전부 없앴다.
+`data.fotmob.com` 지표 파일은 계속 200이라 그대로 쓴다.
+
+| 예전 (리그 API) | 지금 |
+|---|---|
+| 시즌 ID (`seasonStatLinks`) | `fetch_fotmob.SEASON_IDS` 표 — 매년 사람이 추가 |
+| 순위표·승점·W/D/L·최근 6경기 | `https://www.football-data.co.uk/mmz4281/{2324…2627}/{E0\|SP1}.csv`에서 계산 |
+| 현재 시즌 판단 | 날짜 (7월 1일부터 새 시즌) |
+| 경기 수 (기준 시즌 전환·시즌 초) | 팀 지표 파일 `MatchesPlayed` |
+| `table.xg` (xg, xgConceded, xPoints) | 받기만 하고 쓰지 않았다. 팀 xG는 원래 `expected_goals_team`에서 읽는다 |
+
+- CSV에서 `Date·HomeTeam·AwayTeam·FTHG·FTAG`만 쓴다. 동률은 승점→득실차→득점. 라리가 공식 규정(상대 전적 우선)과
+  동률 팀 순서가 다를 수 있다 — 11-14 FotMob 순위표와 비교하면 라리가 23/24 2쌍, 24/25 4쌍, 25/26 5팀이 그랬다.
+- 승점 삭감은 CSV에 없다: EPL 23/24 Everton −8, Nottingham Forest −4 (`POINT_DEDUCTIONS`).
+- 검증(2026-12-14): 11-14 FotMob 순위표 8개 리그-시즌 전 팀의 경기·승무패·득실·승점이 계산값과 같았다.
+  FotMob 팀 지표의 `SubStatValue`(득점·실점)도 완주 시즌 전 팀에서 순위표 득실과 같아, 매 실행 매핑 검사로 쓴다.
+
