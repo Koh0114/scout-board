@@ -567,8 +567,25 @@ const LGSHORT = {EPL:'PL', La_liga:'라리가'};
 const POSNAME = {CB:'센터백', FB:'풀백·윙백', CM:'중앙 미드필더', AM:'공격형·측면', ST:'스트라이커'};
 const POS5 = ['ST','AM','CM','FB','CB'];
 const peerName = g => g.split('+').map(x=>POSNAME[x]).join('+');
-/* 받침에 맞는 조사: 받침이 없거나 ㄹ이면 '로', 그 밖의 받침이면 '으로' */
-const ro = w => { const c = w.charCodeAt(w.length-1) - 0xAC00; const j = (c>=0 && c<11172) ? c % 28 : 0; return w + (j===0 || j===8 ? '로' : '으로'); };
+/* 조사는 앞말을 읽는 소리의 끝 받침으로 고른다. 반환값 = 한글 종성 번호(0 = 받침 없음, 8 = ㄹ).
+   한글은 글자 받침. 영문 약어는 글자 이름으로 읽어 M(엠)·N(엔)·L(엘)·R(알)만 받침이 있다 —
+   CB·FB·ST는 받침 없음(와/는/가), CM·AM은 ㅁ(과/은/이), 'AM+ST'는 끝이 ST라 받침 없음. 숫자는 읽는 소리. */
+const finalSound = w => {
+  const ch = String(w).trim().slice(-1), c = ch.charCodeAt(0) - 0xAC00;
+  if(c >= 0 && c < 11172) return c % 28;
+  const u = ch.toUpperCase();
+  if(u === 'L' || u === 'R' || '178'.includes(ch)) return 8;   // 엘·알·일·칠·팔
+  if(u === 'M' || ch === '3') return 16;                        // 엠·삼
+  if(u === 'N') return 4;                                       // 엔
+  if(ch === '0') return 21;                                     // 영
+  if(ch === '6') return 1;                                      // 육
+  return 0;
+};
+const JOSA = {'와':['와','과'], '과':['와','과'], '는':['는','은'], '은':['는','은'], '가':['가','이'], '이':['가','이'],
+  '를':['를','을'], '을':['를','을'], '로':['로','으로'], '으로':['로','으로']};
+/* josa('CM','와') → 'CM과', josa('AM+ST','과') → 'AM+ST와', josa('센터백','로') → '센터백으로' (ㄹ 받침은 '로') */
+const josa = (w, p) => { const [plain, batchim] = JOSA[p], j = finalSound(w);
+  return w + (j === 0 || (plain === '로' && j === 8) ? plain : batchim); };
 const roleShort = k => D.roles[k].split(' (')[0];
 
 const MLAB = {npxG90:'npxG/90', xA90:'xA/90', sh90:'슈팅/90', drib90:'드리블/90', chances90:'기회 창출/90', bigch90:'빅찬스/90',
@@ -978,7 +995,7 @@ function renderNeeds(){
   });
   const w = N.why[S.role];
   const grp = groupsNow().map(g=>POSNAME[g]).join('·');
-  const posNote = (S.pos!=='ALL' && N.posHint[S.role]===S.pos) ? ' 약점이 '+POSNAME[S.pos]+' 라인에 있어 포지션을 '+ro(POSNAME[S.pos])+' 맞췄습니다.' : '';
+  const posNote = (S.pos!=='ALL' && N.posHint[S.role]===S.pos) ? ' 약점이 '+POSNAME[S.pos]+' 라인에 있어 포지션을 '+josa(POSNAME[S.pos],'로')+' 맞췄습니다.' : '';
   $('#needNote').innerHTML = w.length
     ? '<b>근거</b> '+w.map(x=>esc(x.txt)).join(' · ')+'.'+posNote+' 두 리그의 '+esc(grp)+' 중 이 역할 점수가 높은 순입니다.'
       + (w.some(x=>x.pos) ? ' '+POS_TACTIC_NOTE : '')
@@ -1151,7 +1168,7 @@ function renderMerge(){
   const mg = D.meta.groups_merged || [];
   $('#mergeNote').innerHTML = mg.length
     ? '<p class="warn"><b>포지션 그룹을 자동으로 합쳤습니다.</b> '
-      + mg.map(x=>esc(x.group)+' '+x.n+'명이 '+D.meta.min_group+'명 미만이라 '+esc(x.into)+'와 합쳐 '+esc(x.result)+' '+x.n_result+'명 기준으로 백분위를 계산했습니다').join(' · ')+'.</p>'
+      + mg.map(x=>esc(x.group)+' '+x.n+'명이 '+D.meta.min_group+'명 미만이라 '+esc(josa(x.into,'과'))+' 합쳐 '+esc(x.result)+' '+x.n_result+'명 기준으로 백분위를 계산했습니다').join(' · ')+'.</p>'
     : '';
 }
 
