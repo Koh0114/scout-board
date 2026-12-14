@@ -42,11 +42,12 @@ docs/                        Pages가 서빙하는 폴더 — 전부 자동 생�
   (`data/fotmob_status.json`에 기록, 사이트 하단에 안내). 지난 시즌 자료가 없으면 여전히 실패.
 - **FotMob 시즌 ID는 `fetch_fotmob.SEASON_IDS` 표에 손으로 넣는다. 매년 새 시즌이 시작되면 사람이 추가한다**
   (7월 1일부터 새 시즌으로 본다). 안 넣으면 시즌 초엔 직전 시즌으로 빌드되고, 시즌 초가 지나면 실패한다.
-- **순위표는 football-data CSV(Date·HomeTeam·AwayTeam·FTHG·FTAG)로 직접 계산한다.** 동률은 승점→득실차→득점
-  (라리가 공식 규정인 상대 전적은 보지 않는다). 팀 이름은 `FD_TEAMS`(football-data 이름 → FotMob TeamId)로
+- **순위표는 football-data CSV(Date·HomeTeam·AwayTeam·FTHG·FTAG)로 직접 계산한다.** 동률 규칙은 리그별(`TIEBREAK`):
+  PL 승점→득실차→득점, 라리가 승점→동률 팀끼리 상대 전적(승점→득실차)→전체 득실차→득점. 라리가는 동률 팀끼리
+  맞대결(쌍마다 2경기)을 다 안 치렀으면 상대 전적을 건너뛰고, 3팀 이상 동률은 그 팀들끼리만 미니 순위표. 팀 이름은 `FD_TEAMS`(football-data 이름 → FotMob TeamId)로
   매핑하고, 없는 이름이 하나라도 있으면 그 이름을 출력하고 실패한다 — 승격팀은 여기 추가.
   승점 삭감은 CSV에 없어 `POINT_DEDUCTIONS`에 둔다. 매 실행 FotMob 팀 지표의 득점·실점(SubStatValue)과
-  CSV 득실을 경기 수가 같은 팀끼리 대조하고, 끝난 시즌은 `KNOWN_TABLES`(1위·최하위·총점)와 대조한다.
+  CSV 득실을 경기 수가 같은 팀끼리 대조하고, 끝난 시즌은 `KNOWN_TABLES`(11-14 FotMob 순위표 1~20위 순서·승점)와 대조한다.
   football-data는 일주일에 두어 번 갱신돼 순위가 지표보다 하루이틀 늦을 수 있다.
 - **경기 수(기준 시즌 전환·시즌 초 판단)는 팀 지표 파일의 `MatchesPlayed`로 센다** (`model.played`). 순위표가 아니다.
 - **리그 강도 보정은 자동으로 켜지 않는다.** `build.py`가 매번 다시 추정해(부트스트랩 시드 고정) `meta.league_adj` 숫자만 갱신하고, 95% 구간이 0을 벗어나면 Actions `::warning`만 남긴다. 켤지는 사용자가 정한다.

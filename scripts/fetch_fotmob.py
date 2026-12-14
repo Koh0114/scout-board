@@ -64,15 +64,39 @@ FD_TEAMS = {
 POINT_DEDUCTIONS = {
     ("EPL", 2023): {8668: 8, 10203: 4},        # Everton −8 (두 차례), Nottingham Forest −4
 }
-# 끝난 시즌의 정답 (1위 TeamId·승점, 최하위 TeamId·승점, 총 승점) — 2026-11-14 FotMob 순위표.
-# 계산한 순위표가 다르면 매핑·삭감·CSV 중 하나가 틀린 것이므로 실패한다.
+# 끝난 시즌의 정답 순위표 — 2026-11-14 FotMob 순위표의 1~20위 (TeamId, 승점) 순서.
+# 계산한 순위표의 순서·승점이 하나라도 다르면 매핑·삭감·동률 규칙·CSV 중 하나가 틀린 것이므로 실패한다.
 KNOWN_TABLES = {
-    ("EPL", 2023): (8456, 91, 8657, 16, 1046),        # Man City / Sheffield United
-    ("EPL", 2024): (8650, 84, 8466, 12, 1047),        # Liverpool / Southampton
-    ("EPL", 2025): (9825, 85, 8602, 20, 1036),        # Arsenal / Wolverhampton Wanderers
-    ("La_liga", 2023): (8633, 95, 7878, 21, 1033),    # Real Madrid / Granada
-    ("La_liga", 2024): (8634, 88, 10281, 16, 1043),   # Barcelona / Real Valladolid
-    ("La_liga", 2025): (8634, 94, 8670, 29, 1047),    # Barcelona / Real Oviedo
+    ("EPL", 2023):  # Manchester City 91 … Sheffield United 16 · 합 1046
+        [(8456, 91), (9825, 89), (8650, 82), (10252, 68), (8586, 66),
+         (8455, 63), (10261, 60), (10260, 60), (8654, 52), (9826, 49),
+         (10204, 48), (8678, 48), (9879, 47), (8602, 46), (8668, 40),
+         (9937, 39), (10203, 32), (8346, 26), (8191, 24), (8657, 16)],
+    ("EPL", 2024):  # Liverpool 84 … Southampton 12 · 합 1047
+        [(8650, 84), (9825, 74), (8456, 71), (8455, 69), (10261, 66),
+         (10252, 66), (10203, 65), (10204, 61), (8678, 56), (9937, 56),
+         (9879, 54), (9826, 53), (8668, 48), (8654, 43), (10260, 42),
+         (8602, 42), (8586, 38), (8197, 25), (9902, 22), (8466, 12)],
+    ("EPL", 2025):  # Arsenal 85 … Wolverhampton Wanderers 20 · 합 1036
+        [(9825, 85), (8456, 78), (10260, 71), (10252, 65), (8650, 60),
+         (8678, 57), (8472, 54), (10204, 53), (9937, 53), (8455, 52),
+         (9879, 52), (10261, 49), (8668, 49), (8463, 47), (9826, 45),
+         (10203, 44), (8586, 41), (8654, 39), (8191, 22), (8602, 20)],
+    ("La_liga", 2023):  # Real Madrid 95 … Granada 21 · 합 1033
+        [(8633, 95), (8634, 85), (7732, 81), (9906, 76), (8315, 68),
+         (8560, 60), (8603, 57), (10205, 53), (10267, 49), (9866, 46),
+         (8371, 45), (8305, 43), (9910, 41), (8302, 41), (8661, 40),
+         (8306, 40), (8370, 38), (8385, 33), (9865, 21), (7878, 21)],
+    ("La_liga", 2024):  # Barcelona 88 … Real Valladolid 16 · 합 1043
+        [(8634, 88), (8633, 84), (9906, 76), (8315, 70), (10205, 70),
+         (8603, 60), (9910, 55), (8370, 52), (8371, 52), (8661, 48),
+         (8560, 46), (10267, 46), (8305, 42), (8558, 42), (9866, 42),
+         (7732, 41), (8302, 41), (7854, 40), (8306, 32), (10281, 16)],
+    ("La_liga", 2025):  # Barcelona 94 … Real Oviedo 29 · 합 1047
+        [(8634, 94), (8633, 86), (10205, 72), (9906, 69), (8603, 60),
+         (9910, 54), (8305, 51), (8370, 50), (10267, 49), (8560, 46),
+         (8558, 46), (8315, 45), (8302, 43), (9866, 43), (10268, 43),
+         (8581, 42), (8371, 42), (8661, 42), (7732, 41), (8670, 29)],
 }
 FD_COLS = ("Div", "Date", "HomeTeam", "AwayTeam", "FTHG", "FTAG")
 
@@ -243,8 +267,34 @@ def fd_season(lg, yr):
     return matches, table_from(lg, yr, matches)
 
 
+def overall_key(r):
+    return (-(r["gf"] - r["ga"]), -r["gf"], r["id"])
+
+
+def h2h_order(grp, matches):
+    """라리가 동률 그룹 정렬: 동률 팀끼리만의 미니 순위표(승점 → 득실차) → 전체 득실차 → 득점.
+    동률 팀끼리 맞대결(쌍마다 홈·원정 2경기)을 다 치르지 않았으면 상대 전적을 건너뛰고 전체 득실차로 간다.
+    3팀 이상 동률이면 그 팀들끼리의 경기만으로 미니 순위표를 만든다 (그 안에서 다시 쪼개 재적용하지는 않는다)."""
+    ids = {r["id"] for r in grp}
+    mini = [m for m in matches if m["home"] in ids and m["away"] in ids]
+    if len(mini) < len(ids) * (len(ids) - 1):
+        return sorted(grp, key=overall_key)
+    mp, mgd = dict.fromkeys(ids, 0), dict.fromkeys(ids, 0)
+    for m in mini:
+        for tid, gf, ga in ((m["home"], m["hg"], m["ag"]), (m["away"], m["ag"], m["hg"])):
+            mp[tid] += 3 if gf > ga else 1 if gf == ga else 0
+            mgd[tid] += gf - ga
+    return sorted(grp, key=lambda r: (-mp[r["id"]], -mgd[r["id"]]) + overall_key(r))
+
+
+# 리그별 동률 규칙. 승점이 같은 팀끼리만 적용한다. 모두 같으면 TeamId 순(공식 규정의 페어플레이 점수는 없다).
+#   EPL     승점 → 득실차 → 득점
+#   La_liga 승점 → 동률 팀끼리 상대 전적(승점 → 득실차) → 전체 득실차 → 득점
+TIEBREAK = {"EPL": lambda grp, matches: sorted(grp, key=overall_key), "La_liga": h2h_order}
+
+
 def table_from(lg, yr, matches):
-    """승점 → 득실차 → 득점 순. 셋 다 같으면 TeamId 순(라리가 공식 규정인 상대 전적은 보지 않는다)."""
+    """끝난 경기로 순위표를 만든다. 동률은 TIEBREAK[리그]."""
     t = {}
     for m in matches:
         for tid, gf, ga in ((m["home"], m["hg"], m["ag"]), (m["away"], m["ag"], m["hg"])):
@@ -256,7 +306,11 @@ def table_from(lg, yr, matches):
     ded = POINT_DEDUCTIONS.get((lg, yr), {})
     for r in t.values():
         r["pts"] = 3 * r["wins"] + r["draws"] - ded.get(r["id"], 0)
-    rows = sorted(t.values(), key=lambda r: (-r["pts"], -(r["gf"] - r["ga"]), -r["gf"], r["id"]))
+    by_pts = {}
+    for r in t.values():
+        by_pts.setdefault(r["pts"], []).append(r)
+    rows = [r for p in sorted(by_pts, reverse=True)
+            for r in (TIEBREAK[lg](by_pts[p], matches) if len(by_pts[p]) > 1 else by_pts[p])]
     for i, r in enumerate(rows):
         r["rank"] = i + 1
     return rows
@@ -289,9 +343,12 @@ def check_table(lg, yr, table, stats, where):
         sys.exit(f"{where}: 득실이 FotMob 팀 지표와 다르다 (팀 매핑 확인) — {bad}")
     known = KNOWN_TABLES.get((lg, yr))
     if known:
-        got = (table[0]["id"], table[0]["pts"], table[-1]["id"], table[-1]["pts"], sum(r["pts"] for r in table))
+        got = [(r["id"], r["pts"]) for r in table]
         if got != known:
-            sys.exit(f"{where}: 끝난 시즌 순위표가 기준값과 다르다 — 계산 {got} / 기준 {known}")
+            name = {r["id"]: r["name"] for r in table}
+            bad = [f"{i + 1}위 계산 {name.get(g[0], g[0])} {g[1]} / 기준 {name.get(k[0], k[0])} {k[1]}"
+                   for i, (g, k) in enumerate(zip(got, known)) if g != k]
+            sys.exit(f"{where}: 끝난 시즌 순위표가 기준(11-14 FotMob)과 다르다 — {bad or (len(got), len(known))}")
     return compared
 
 
