@@ -149,13 +149,15 @@ def season_block(raw, lg, yr):
 
 
 def played(raw, yr):
-    """그 시즌 두 리그 중 가장 많이 치른 팀의 경기 수."""
-    return max((r["played"] for lg in LEAGUES
-                for r in season_block(raw, lg, yr).get("table") or []), default=0)
+    """그 시즌 두 리그 중 가장 많이 치른 팀의 경기 수 — 기준 시즌 전환에 쓴다.
+    순위표(football-data, 주 2회 갱신)가 아니라 지표와 같은 시점인 팀 지표 파일의 MatchesPlayed로 센다."""
+    return max((int(r["MatchesPlayed"]) for lg in LEAGUES
+                for r in ((season_block(raw, lg, yr).get("stats") or {})
+                          .get("possession_percentage_team") or {}).get("rows") or []), default=0)
 
 
 def completed(raw, yr):
-    """두 리그 모두 모든 팀이 2×(팀 수−1)경기를 다 치렀으면 완주 시즌."""
+    """두 리그 모두 모든 팀이 2×(팀 수−1)경기를 다 치렀으면 완주 시즌 (football-data 순위표 기준)."""
     for lg in LEAGUES:
         t = season_block(raw, lg, yr).get("table") or []
         if not t or any(r["played"] < 2 * (len(t) - 1) for r in t):
